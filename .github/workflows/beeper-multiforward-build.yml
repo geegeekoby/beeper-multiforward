@@ -55,7 +55,9 @@ jobs:
           brew install dpkg
           git clone --depth=1 --recursive https://github.com/theos/theos.git "$THEOS"
           echo "THEOS=$THEOS" >> "$GITHUB_ENV"
-          python3 -m pip install --quiet cyan
+          python3 -m venv "$GITHUB_WORKSPACE/cyan-venv"
+          "$GITHUB_WORKSPACE/cyan-venv/bin/pip" install --quiet cyan
+          echo "$GITHUB_WORKSPACE/cyan-venv/bin" >> "$GITHUB_PATH"
 
       - name: Build .deb
         working-directory: src/tweak
