@@ -56,7 +56,7 @@ jobs:
           git clone --depth=1 --recursive https://github.com/theos/theos.git "$THEOS"
           echo "THEOS=$THEOS" >> "$GITHUB_ENV"
           python3 -m venv "$GITHUB_WORKSPACE/cyan-venv"
-          "$GITHUB_WORKSPACE/cyan-venv/bin/pip" install --quiet cyan
+          "$GITHUB_WORKSPACE/cyan-venv/bin/pip" install --quiet "https://github.com/asdfzxcvbn/pyzule-rw/archive/main.zip"
           echo "$GITHUB_WORKSPACE/cyan-venv/bin" >> "$GITHUB_PATH"
 
       - name: Build .deb
