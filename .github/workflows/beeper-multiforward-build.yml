@@ -1,16 +1,9 @@
 name: Beeper MultiForward v0.1.8 build
 
 # This public repo holds only this workflow. The Beeper tweak source and the
-# decrypted Beeper.ipa are NOT stored here.
-#
-# To build, the job needs read access to the private source. That access must be
-# provided as a repository Actions secret (never committed to this file):
-#   BEEPER_SOURCE_TOKEN  - token with read access to the private source repo
-# The source is expected in SOURCE_REPO at SOURCE_REF under workspace/beeper-tweak/.
-#
-# Build outputs (dylib, deb, patched IPA) contain the tweak and Beeper binaries,
-# and artifacts of a public repo are publicly downloadable. They are therefore
-# NOT uploaded as artifacts here unless PUBLISH_ARTIFACTS is explicitly "true".
+# decrypted Beeper.ipa stay in the private geegeekoby/grok-export repo.
+# Secret BEEPER_SOURCE_TOKEN reads that private repo.
+# Build outputs are uploaded to a draft release on the private repo, not here.
 
 on:
   push:
@@ -22,7 +15,7 @@ permissions:
 
 env:
   SOURCE_REPO: geegeekoby/grok-export
-  SOURCE_REF: master
+  SOURCE_REF: beeper-multiforward-0.1.8
 
 jobs:
   build:
@@ -35,7 +28,7 @@ jobs:
           SRC_TOKEN: ${{ secrets.BEEPER_SOURCE_TOKEN }}
         run: |
           if [ -z "$SRC_TOKEN" ]; then
-            echo "::error::No access to the private Beeper source: secret BEEPER_SOURCE_TOKEN is not set. Source is intentionally not stored in this public repo."
+            echo "::error::Secret BEEPER_SOURCE_TOKEN is not set."
             exit 1
           fi
 
@@ -52,6 +45,7 @@ jobs:
           cp -R /tmp/src/workspace/beeper-tweak/. "$GITHUB_WORKSPACE/src/"
           rm -rf /tmp/src
           grep -E '^Version:' "$GITHUB_WORKSPACE/src/tweak/control"
+          ls -lh "$GITHUB_WORKSPACE/src/ipa/"Beeper.ipa.gitpart-*
 
       - name: Install tools
         env:
@@ -68,20 +62,35 @@ jobs:
           set -o pipefail
           bash ./package.sh 2>&1 | tee build.log
           if grep -E "error:" build.log; then echo "::error::compiler errors"; exit 1; fi
+          ls -lh packages
 
-      - name: Get decrypted Beeper.ipa
+      - name: Reassemble decrypted Beeper.ipa
+        working-directory: src
         run: |
-          # The decrypted IPA is not in this repo. It must be supplied privately
-          # (e.g. a private release readable with BEEPER_SOURCE_TOKEN). Not configured yet.
-          echo "::error::Decrypted Beeper.ipa source not configured for this public workflow."
-          exit 1
+          set -euo pipefail
+          cat ipa/Beeper.ipa.gitpart-aa ipa/Beeper.ipa.gitpart-ab > /tmp/Beeper.ipa
+          echo "f4603092f345f441e6a6a06913687149  /tmp/Beeper.ipa" | md5 -c -
+          ls -lh /tmp/Beeper.ipa
 
-      - name: Upload artifacts (disabled by default on a public repo)
-        if: ${{ vars.PUBLISH_ARTIFACTS == 'true' }}
-        uses: actions/upload-artifact@v4
-        with:
-          name: BeeperMultiForward-v0.1.8
-          path: |
-            src/tweak/packages/*.deb
-            src/tweak/.theos/obj/arm64/BeeperMultiForward.dylib
-            src/out-ipa/*.ipa
+      - name: Patch AppRoot and build IPA
+        working-directory: src
+        run: |
+          set -euo pipefail
+          sed -i '' -e 's#^export PATH=.*#export PATH="$THEOS/toolchain/darwin/iphone/bin:$PATH"#' make_ipa.sh || true
+          ./make_ipa.sh /tmp/Beeper.ipa
+          ls -lh out-ipa
+
+      - name: Upload outputs to private grok-export release
+        env:
+          GH_TOKEN: ${{ secrets.BEEPER_SOURCE_TOKEN }}
+        run: |
+          set -euo pipefail
+          TAG=beeper-multiforward-0.1.8-build
+          if ! gh release view "$TAG" -R "$SOURCE_REPO" >/dev/null 2>&1; then
+            gh release create "$TAG" -R "$SOURCE_REPO" --draft --title "BeeperMultiForward v0.1.8 build" --notes "Built by geegeekoby/beeper-multiforward Actions. Private outputs."
+          fi
+          shopt -s nullglob
+          files=(src/tweak/packages/*.deb src/tweak/.theos/obj/arm64/BeeperMultiForward.dylib src/out-ipa/*.ipa)
+          if [ ${#files[@]} -eq 0 ]; then echo "::error::no build outputs"; exit 1; fi
+          gh release upload "$TAG" -R "$SOURCE_REPO" "${files[@]}" --clobber
+          gh release view "$TAG" -R "$SOURCE_REPO" --json assets --jq '.assets[] | "\(.name) \(.size)"'
