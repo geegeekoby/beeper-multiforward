@@ -52,7 +52,7 @@ jobs:
         env:
           THEOS: ${{ github.workspace }}/theos
         run: |
-          brew install dpkg
+          brew install dpkg ldid
           git clone --depth=1 --recursive https://github.com/theos/theos.git "$THEOS"
           echo "THEOS=$THEOS" >> "$GITHUB_ENV"
           python3 -m venv "$GITHUB_WORKSPACE/cyan-venv"
