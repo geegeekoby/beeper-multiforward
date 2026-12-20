@@ -1,4 +1,4 @@
-name: Beeper MultiForward v0.1.8 build
+name: Beeper MultiForward v0.1.9 build
 
 # This public repo holds only this workflow. The Beeper tweak source and the
 # decrypted Beeper.ipa stay in the private geegeekoby/grok-export repo.
@@ -90,9 +90,9 @@ jobs:
           GH_TOKEN: ${{ secrets.BEEPER_SOURCE_TOKEN }}
         run: |
           set -euo pipefail
-          TAG=beeper-multiforward-0.1.8-build
+          TAG=beeper-multiforward-0.1.9-build
           if ! gh release view "$TAG" -R "$SOURCE_REPO" >/dev/null 2>&1; then
-            gh release create "$TAG" -R "$SOURCE_REPO" --draft --title "BeeperMultiForward v0.1.8 build" --notes "Built by geegeekoby/beeper-multiforward Actions. Private outputs."
+            gh release create "$TAG" -R "$SOURCE_REPO" --draft --title "BeeperMultiForward v0.1.9 build" --notes "Built by geegeekoby/beeper-multiforward Actions. Private outputs."
           fi
           shopt -s nullglob
           files=(src/tweak/packages/*.deb src/tweak/.theos/obj/arm64/BeeperMultiForward.dylib src/out-ipa/*.ipa)
