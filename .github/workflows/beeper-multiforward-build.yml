@@ -79,7 +79,9 @@ jobs:
         working-directory: src
         run: |
           set -euo pipefail
-          sed -i '' -e 's#^export PATH=.*#export PATH="$GITHUB_WORKSPACE/cyan-venv/bin:$PATH"#' make_ipa.sh || true
+          python3 -c 'from pathlib import Path; p=Path("make_ipa.sh"); lines=p.read_text().splitlines(); lines=["export PATH=\"$GITHUB_WORKSPACE/cyan-venv/bin:$PATH\"" if line.startswith("export PATH=") else line for line in lines]; p.write_text("\n".join(lines)+"\n")'
+          grep -n '^export PATH=' make_ipa.sh
+          ls -l "$GITHUB_WORKSPACE/cyan-venv/bin/cyan"
           ./make_ipa.sh /tmp/Beeper.ipa
           ls -lh out-ipa
 
