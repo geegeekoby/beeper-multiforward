@@ -37,9 +37,10 @@ jobs:
           SRC_TOKEN: ${{ secrets.BEEPER_SOURCE_TOKEN }}
         run: |
           set -euo pipefail
-          git -c http.extraheader="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$SRC_TOKEN" | base64)" \
-            clone --depth=1 --branch "$SOURCE_REF" --filter=blob:none --sparse \
+          AUTH="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$SRC_TOKEN" | base64 | tr -d '\n')"
+          git -c http.extraheader="$AUTH" clone --depth=1 --branch "$SOURCE_REF" --filter=blob:none --sparse \
             "https://github.com/${SOURCE_REPO}.git" /tmp/src
+          git -C /tmp/src config http.extraheader "$AUTH"
           git -C /tmp/src sparse-checkout set workspace/beeper-tweak
           mkdir -p "$GITHUB_WORKSPACE/src"
           cp -R /tmp/src/workspace/beeper-tweak/. "$GITHUB_WORKSPACE/src/"
