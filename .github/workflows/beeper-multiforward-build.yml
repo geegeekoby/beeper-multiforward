@@ -1,0 +1,87 @@
+name: Beeper MultiForward v0.1.8 build
+
+# This public repo holds only this workflow. The Beeper tweak source and the
+# decrypted Beeper.ipa are NOT stored here.
+#
+# To build, the job needs read access to the private source. That access must be
+# provided as a repository Actions secret (never committed to this file):
+#   BEEPER_SOURCE_TOKEN  - token with read access to the private source repo
+# The source is expected in SOURCE_REPO at SOURCE_REF under workspace/beeper-tweak/.
+#
+# Build outputs (dylib, deb, patched IPA) contain the tweak and Beeper binaries,
+# and artifacts of a public repo are publicly downloadable. They are therefore
+# NOT uploaded as artifacts here unless PUBLISH_ARTIFACTS is explicitly "true".
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  SOURCE_REPO: geegeekoby/grok-export
+  SOURCE_REF: master
+
+jobs:
+  build:
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check source access
+        env:
+          SRC_TOKEN: ${{ secrets.BEEPER_SOURCE_TOKEN }}
+        run: |
+          if [ -z "$SRC_TOKEN" ]; then
+            echo "::error::No access to the private Beeper source: secret BEEPER_SOURCE_TOKEN is not set. Source is intentionally not stored in this public repo."
+            exit 1
+          fi
+
+      - name: Fetch private source
+        env:
+          SRC_TOKEN: ${{ secrets.BEEPER_SOURCE_TOKEN }}
+        run: |
+          set -euo pipefail
+          git -c http.extraheader="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$SRC_TOKEN" | base64)" \
+            clone --depth=1 --branch "$SOURCE_REF" --filter=blob:none --sparse \
+            "https://github.com/${SOURCE_REPO}.git" /tmp/src
+          git -C /tmp/src sparse-checkout set workspace/beeper-tweak
+          mkdir -p "$GITHUB_WORKSPACE/src"
+          cp -R /tmp/src/workspace/beeper-tweak/. "$GITHUB_WORKSPACE/src/"
+          rm -rf /tmp/src
+          grep -E '^Version:' "$GITHUB_WORKSPACE/src/tweak/control"
+
+      - name: Install tools
+        env:
+          THEOS: ${{ github.workspace }}/theos
+        run: |
+          brew install dpkg
+          git clone --depth=1 --recursive https://github.com/theos/theos.git "$THEOS"
+          echo "THEOS=$THEOS" >> "$GITHUB_ENV"
+          python3 -m pip install --quiet cyan
+
+      - name: Build .deb
+        working-directory: src/tweak
+        run: |
+          set -o pipefail
+          bash ./package.sh 2>&1 | tee build.log
+          if grep -E "error:" build.log; then echo "::error::compiler errors"; exit 1; fi
+
+      - name: Get decrypted Beeper.ipa
+        run: |
+          # The decrypted IPA is not in this repo. It must be supplied privately
+          # (e.g. a private release readable with BEEPER_SOURCE_TOKEN). Not configured yet.
+          echo "::error::Decrypted Beeper.ipa source not configured for this public workflow."
+          exit 1
+
+      - name: Upload artifacts (disabled by default on a public repo)
+        if: ${{ vars.PUBLISH_ARTIFACTS == 'true' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: BeeperMultiForward-v0.1.8
+          path: |
+            src/tweak/packages/*.deb
+            src/tweak/.theos/obj/arm64/BeeperMultiForward.dylib
+            src/out-ipa/*.ipa
