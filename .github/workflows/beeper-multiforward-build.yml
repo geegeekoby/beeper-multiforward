@@ -1,4 +1,4 @@
-name: Beeper MultiForward v0.1.9 build
+name: Beeper MultiForward v0.1.10 build
 
 # This public repo holds only this workflow. The Beeper tweak source and the
 # decrypted Beeper.ipa stay in the private geegeekoby/grok-export repo.
@@ -90,12 +90,13 @@ jobs:
           GH_TOKEN: ${{ secrets.BEEPER_SOURCE_TOKEN }}
         run: |
           set -euo pipefail
-          TAG=beeper-multiforward-0.1.9-build
+          TAG=beeper-multiforward-0.1.10-build
           if ! gh release view "$TAG" -R "$SOURCE_REPO" >/dev/null 2>&1; then
-            gh release create "$TAG" -R "$SOURCE_REPO" --draft --title "BeeperMultiForward v0.1.9 build" --notes "Built by geegeekoby/beeper-multiforward Actions. Private outputs."
+            gh release create "$TAG" -R "$SOURCE_REPO" --draft --title "BeeperMultiForward v0.1.10 build" --notes "Built by geegeekoby/beeper-multiforward Actions. Private outputs."
           fi
           shopt -s nullglob
-          files=(src/tweak/packages/*.deb src/tweak/.theos/obj/arm64/BeeperMultiForward.dylib src/out-ipa/*.ipa)
+          files=(src/tweak/packages/com.3xotik.beepermultiforward_0.1.10_iphoneos-arm64.deb src/out-ipa/Beeper_4.5.6_40198_MultiForward_noext.ipa)
+          for f in "${files[@]}"; do [ -f "$f" ] || { echo "::error::missing $f"; exit 1; }; done
           if [ ${#files[@]} -eq 0 ]; then echo "::error::no build outputs"; exit 1; fi
           gh release upload "$TAG" -R "$SOURCE_REPO" "${files[@]}" --clobber
           gh release view "$TAG" -R "$SOURCE_REPO" --json assets --jq '.assets[] | "\(.name) \(.size)"'
