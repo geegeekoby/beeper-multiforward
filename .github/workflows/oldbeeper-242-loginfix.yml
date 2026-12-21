@@ -5,6 +5,10 @@ name: Old Beeper 2.4.2 login fix build
 # geegeekoby/grok-export repo (draft release oldbeeper-242-loginfix-src).
 # Secret BEEPER_SOURCE_TOKEN reads that private repo. Outputs go to a draft
 # release on the private repo.
+#
+# v2: the injected dylib now declares current/compatibility version 1.0.0.
+# Riot's load command asks for compatibility 1.0.0, and dyld refuses a library
+# whose compatibility version is lower (the first build declared 0.0.0).
 
 on:
   workflow_dispatch:
@@ -15,7 +19,8 @@ permissions:
 env:
   SOURCE_REPO: geegeekoby/grok-export
   SRC_TAG: oldbeeper-242-loginfix-src
-  OUT_TAG: oldbeeper-242-loginfix-build
+  OUT_TAG: oldbeeper-242-loginfix-v2-build
+  IPA_NAME: Beeper_2.4.2_loginfix_v2.ipa
 
 jobs:
   build:
@@ -40,10 +45,13 @@ jobs:
             -isysroot "$(xcrun --sdk iphoneos --show-sdk-path)" \
             -framework Foundation \
             -install_name @rpath/OldBeeperLoginFix.dylib \
+            -compatibility_version 1.0.0 \
+            -current_version 1.0.0 \
             -o OldBeeperLoginFix.dylib OldBeeperLoginFix.m
           ldid -S OldBeeperLoginFix.dylib
           file OldBeeperLoginFix.dylib
           otool -D OldBeeperLoginFix.dylib
+          otool -L OldBeeperLoginFix.dylib
           rm -rf /tmp/app && mkdir -p /tmp/app
           cd /tmp/app
           unzip -q /tmp/in/Beeper_2.4.2_decrypted.ipa
@@ -52,10 +60,52 @@ jobs:
           ldid -S Payload/Riot.app/Riot || true
           otool -L Payload/Riot.app/Riot | grep OldBeeperLoginFix
           mkdir -p /tmp/out
-          zip -qry -y /tmp/out/Beeper_2.4.2_loginfix.ipa Payload
+          zip -qry -y "/tmp/out/$IPA_NAME" Payload
           cp /tmp/in/OldBeeperLoginFix.dylib /tmp/out/
           ls -l /tmp/out
           shasum -a 256 /tmp/out/*
+
+      - name: Verify versions
+        run: |
+          set -euo pipefail
+          rm -rf /tmp/chk && mkdir -p /tmp/chk && cd /tmp/chk
+          unzip -q "/tmp/out/$IPA_NAME"
+          unzip -tq "/tmp/out/$IPA_NAME"
+          otool -l Payload/Riot.app/Frameworks/OldBeeperLoginFix.dylib | grep -A3 LC_ID_DYLIB
+          otool -L Payload/Riot.app/Riot | grep OldBeeperLoginFix
+          /usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' -c 'Print :CFBundleShortVersionString' -c 'Print :CFBundleVersion' Payload/Riot.app/Info.plist
+          python3 - <<'PY'
+          import struct, plistlib, sys
+          def idver(path):
+              d=open(path,'rb').read()
+              n=struct.unpack_from('<I',d,16)[0]; off=32; res=None
+              for i in range(n):
+                  cmd,cs=struct.unpack_from('<II',d,off)
+                  if cmd==0xd:
+                      no,ts,cur,comp=struct.unpack_from('<IIII',d,off+8)
+                      res=(d[off+no:off+cs].split(b'\0')[0].decode(),cur,comp)
+                  off+=cs
+              return res
+          def load(path,name):
+              d=open(path,'rb').read()
+              n=struct.unpack_from('<I',d,16)[0]; off=32
+              for i in range(n):
+                  cmd,cs=struct.unpack_from('<II',d,off)
+                  if cmd==0xc:
+                      no,ts,cur,comp=struct.unpack_from('<IIII',d,off+8)
+                      if d[off+no:off+cs].split(b'\0')[0].decode()==name: return (cur,comp)
+                  off+=cs
+          v=lambda x:(x>>16,(x>>8)&0xff,x&0xff)
+          name,cur,comp=idver('Payload/Riot.app/Frameworks/OldBeeperLoginFix.dylib')
+          req=load('Payload/Riot.app/Riot','@rpath/OldBeeperLoginFix.dylib')
+          print('dylib id',name,'current',v(cur),'compat',v(comp))
+          print('Riot asks', None if req is None else (v(req[0]),v(req[1])))
+          p=plistlib.load(open('Payload/Riot.app/Info.plist','rb'))
+          ok = name=='@rpath/OldBeeperLoginFix.dylib' and comp>=0x10000 and req is not None and comp>=req[1] and cur>=req[0] \
+               and p['CFBundleIdentifier']=='com.beeper.chat.ios' and p['CFBundleShortVersionString']=='2.4.2' and str(p['CFBundleVersion'])=='9331'
+          print('VERIFY', 'OK' if ok else 'FAIL')
+          sys.exit(0 if ok else 1)
+          PY
 
       - name: Upload outputs to private grok-export release
         env:
@@ -63,7 +113,7 @@ jobs:
         run: |
           set -euo pipefail
           if ! gh release view "$OUT_TAG" -R "$SOURCE_REPO" >/dev/null 2>&1; then
-            gh release create "$OUT_TAG" -R "$SOURCE_REPO" --draft --title "Old Beeper 2.4.2 login fix build" --notes "Built by GitHub Actions. Private outputs."
+            gh release create "$OUT_TAG" -R "$SOURCE_REPO" --draft --target master --title "Old Beeper 2.4.2 login fix v2 build" --notes "Patched old Beeper 2.4.2 (build 9331) for sign-in testing. OldBeeperLoginFix.dylib now declares compatibility version 1.0.0 so dyld loads it. Unsigned/decrypted; sign with Assign."
           fi
-          gh release upload "$OUT_TAG" -R "$SOURCE_REPO" /tmp/out/Beeper_2.4.2_loginfix.ipa /tmp/out/OldBeeperLoginFix.dylib --clobber
+          gh release upload "$OUT_TAG" -R "$SOURCE_REPO" "/tmp/out/$IPA_NAME" /tmp/out/OldBeeperLoginFix.dylib --clobber
           gh release view "$OUT_TAG" -R "$SOURCE_REPO" --json assets --jq '.assets[] | "\(.name) \(.size)"'
