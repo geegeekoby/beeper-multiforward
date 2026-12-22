@@ -89,7 +89,7 @@ jobs:
         working-directory: src
         run: |
           set -euo pipefail
-          VER=$(sed -n 's/^Version:[[:space:]]*//p' tweak/control | tr -d '')
+          VER=$(awk '/^Version:/ {print $2}' tweak/control | tr -d '\r')
           [ -n "$VER" ] || { echo "::error::no Version in tweak/control"; exit 1; }
           echo "VER=$VER" >> "$GITHUB_ENV"
           mv out-ipa/Beeper_4.5.6_40198_MultiForward_noext.ipa "out-ipa/Beeper_4.5.6_40198_MultiForward_${VER}_noext.ipa"
