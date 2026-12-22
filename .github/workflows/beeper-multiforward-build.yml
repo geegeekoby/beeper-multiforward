@@ -83,6 +83,7 @@ jobs:
           grep -n '^export PATH=' make_ipa.sh
           ls -l "$GITHUB_WORKSPACE/cyan-venv/bin/cyan"
           ./make_ipa.sh /tmp/Beeper.ipa
+          KEEP_EXTENSIONS=1 ./make_ipa.sh /tmp/Beeper.ipa
           ls -lh out-ipa
 
       - name: Name patched IPA with the tweak version
@@ -93,6 +94,7 @@ jobs:
           [ -n "$VER" ] || { echo "::error::no Version in tweak/control"; exit 1; }
           echo "VER=$VER" >> "$GITHUB_ENV"
           mv out-ipa/Beeper_4.5.6_40198_MultiForward_noext.ipa "out-ipa/Beeper_4.5.6_40198_MultiForward_${VER}_noext.ipa"
+          mv out-ipa/Beeper_4.5.6_40198_MultiForward_ext.ipa "out-ipa/Beeper_4.5.6_40198_MultiForward_${VER}_ext.ipa"
           ls -lh out-ipa
 
       - name: Upload outputs to private grok-export release
@@ -105,7 +107,7 @@ jobs:
             gh release create "$TAG" -R "$SOURCE_REPO" --draft --title "BeeperMultiForward v0.1.15 build" --notes "Built by geegeekoby/beeper-multiforward Actions. Private outputs."
           fi
           shopt -s nullglob
-          files=(src/tweak/packages/com.3xotik.beepermultiforward_${VER}_iphoneos-arm64.deb src/out-ipa/Beeper_4.5.6_40198_MultiForward_${VER}_noext.ipa)
+          files=(src/tweak/packages/com.3xotik.beepermultiforward_${VER}_iphoneos-arm64.deb src/out-ipa/Beeper_4.5.6_40198_MultiForward_${VER}_noext.ipa src/out-ipa/Beeper_4.5.6_40198_MultiForward_${VER}_ext.ipa)
           for f in "${files[@]}"; do [ -f "$f" ] || { echo "::error::missing $f"; exit 1; }; done
           if [ ${#files[@]} -eq 0 ]; then echo "::error::no build outputs"; exit 1; fi
           gh release upload "$TAG" -R "$SOURCE_REPO" "${files[@]}" --clobber
