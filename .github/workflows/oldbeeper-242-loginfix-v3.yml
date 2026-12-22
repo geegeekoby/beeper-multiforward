@@ -1,0 +1,139 @@
+name: Old Beeper 2.4.2 login fix build v3
+
+# This public repo holds only workflow files. The decrypted old Beeper 2.4.2 IPA,
+# the injected dylib source and the patch scripts stay in the private
+# geegeekoby/grok-export repo (draft release oldbeeper-242-loginfix-src).
+# Secret BEEPER_SOURCE_TOKEN reads that private repo. Outputs go to a draft
+# release on the private repo.
+#
+# v3: v2 ran 'ldid -S' on Riot with no entitlements file, which wiped the app's
+# entitlements (keychain group, App Group, push, iCloud). Assign reads those to
+# re-sign for another team, so a developer-certificate sign of v2 crashed on launch.
+# v3 saves Riot's entitlements before patching and signs them back in, checks that
+# they survived, and removes the two still-encrypted extensions (RiotNSE, RiotShareExtension).
+#
+# v2: the injected dylib now declares current/compatibility version 1.0.0.
+# Riot's load command asks for compatibility 1.0.0, and dyld refuses a library
+# whose compatibility version is lower (the first build declared 0.0.0).
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  SOURCE_REPO: geegeekoby/grok-export
+  SRC_TAG: oldbeeper-242-loginfix-src
+  OUT_TAG: oldbeeper-242-loginfix-v3-build
+  IPA_NAME: Beeper_2.4.2_loginfix_v3.ipa
+
+jobs:
+  build:
+    runs-on: macos-26
+    steps:
+      - name: Fetch private inputs
+        env:
+          GH_TOKEN: ${{ secrets.BEEPER_SOURCE_TOKEN }}
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/in
+          gh release download "$SRC_TAG" -R "$SOURCE_REPO" -D /tmp/in
+          ls -l /tmp/in
+
+      - name: Build dylib and patched IPA
+        run: |
+          set -euo pipefail
+          brew list ldid >/dev/null 2>&1 || brew install ldid
+          cd /tmp/in
+          xcrun --sdk iphoneos clang -arch arm64 -dynamiclib -fobjc-arc \
+            -miphoneos-version-min=15.0 \
+            -isysroot "$(xcrun --sdk iphoneos --show-sdk-path)" \
+            -framework Foundation \
+            -install_name @rpath/OldBeeperLoginFix.dylib \
+            -compatibility_version 1.0.0 \
+            -current_version 1.0.0 \
+            -o OldBeeperLoginFix.dylib OldBeeperLoginFix.m
+          ldid -S OldBeeperLoginFix.dylib
+          file OldBeeperLoginFix.dylib
+          otool -D OldBeeperLoginFix.dylib
+          otool -L OldBeeperLoginFix.dylib
+          rm -rf /tmp/app && mkdir -p /tmp/app
+          cd /tmp/app
+          unzip -q /tmp/in/Beeper_2.4.2_decrypted.ipa
+          cp /tmp/in/OldBeeperLoginFix.dylib Payload/Riot.app/Frameworks/OldBeeperLoginFix.dylib
+          ldid -e Payload/Riot.app/Riot > /tmp/riot-ents.xml
+          cat /tmp/riot-ents.xml
+          grep -q 'keychain-access-groups' /tmp/riot-ents.xml
+          grep -q 'group.beeper.chat.ios' /tmp/riot-ents.xml
+          python3 /tmp/in/add_dylib.py Payload/Riot.app/Riot @rpath/OldBeeperLoginFix.dylib
+          ldid -S/tmp/riot-ents.xml Payload/Riot.app/Riot
+          ldid -e Payload/Riot.app/Riot > /tmp/riot-ents-after.xml
+          diff /tmp/riot-ents.xml /tmp/riot-ents-after.xml
+          # RiotNSE and RiotShareExtension are still FairPlay-encrypted (cryptid=1) and cannot run
+          rm -rf Payload/Riot.app/PlugIns/RiotNSE.appex Payload/Riot.app/PlugIns/RiotShareExtension.appex
+          rmdir Payload/Riot.app/PlugIns 2>/dev/null || true
+          otool -L Payload/Riot.app/Riot | grep OldBeeperLoginFix
+          mkdir -p /tmp/out
+          zip -qry -y "/tmp/out/$IPA_NAME" Payload
+          cp /tmp/in/OldBeeperLoginFix.dylib /tmp/out/
+          ls -l /tmp/out
+          shasum -a 256 /tmp/out/*
+
+      - name: Verify versions
+        run: |
+          set -euo pipefail
+          rm -rf /tmp/chk && mkdir -p /tmp/chk && cd /tmp/chk
+          unzip -q "/tmp/out/$IPA_NAME"
+          unzip -tq "/tmp/out/$IPA_NAME"
+          otool -l Payload/Riot.app/Frameworks/OldBeeperLoginFix.dylib | grep -A3 LC_ID_DYLIB
+          ldid -e Payload/Riot.app/Riot > /tmp/chk-ents.xml
+          grep -q 'keychain-access-groups' /tmp/chk-ents.xml
+          grep -q 'application-groups' /tmp/chk-ents.xml
+          test ! -e Payload/Riot.app/PlugIns
+          otool -l Payload/Riot.app/Riot | grep -A4 LC_ENCRYPTION_INFO_64 | grep cryptid
+          otool -L Payload/Riot.app/Riot | grep OldBeeperLoginFix
+          /usr/libexec/PlistBuddy -c 'Print :CFBundleIdentifier' -c 'Print :CFBundleShortVersionString' -c 'Print :CFBundleVersion' Payload/Riot.app/Info.plist
+          python3 - <<'PY'
+          import struct, plistlib, sys
+          def idver(path):
+              d=open(path,'rb').read()
+              n=struct.unpack_from('<I',d,16)[0]; off=32; res=None
+              for i in range(n):
+                  cmd,cs=struct.unpack_from('<II',d,off)
+                  if cmd==0xd:
+                      no,ts,cur,comp=struct.unpack_from('<IIII',d,off+8)
+                      res=(d[off+no:off+cs].split(b'\0')[0].decode(),cur,comp)
+                  off+=cs
+              return res
+          def load(path,name):
+              d=open(path,'rb').read()
+              n=struct.unpack_from('<I',d,16)[0]; off=32
+              for i in range(n):
+                  cmd,cs=struct.unpack_from('<II',d,off)
+                  if cmd==0xc:
+                      no,ts,cur,comp=struct.unpack_from('<IIII',d,off+8)
+                      if d[off+no:off+cs].split(b'\0')[0].decode()==name: return (cur,comp)
+                  off+=cs
+          v=lambda x:(x>>16,(x>>8)&0xff,x&0xff)
+          name,cur,comp=idver('Payload/Riot.app/Frameworks/OldBeeperLoginFix.dylib')
+          req=load('Payload/Riot.app/Riot','@rpath/OldBeeperLoginFix.dylib')
+          print('dylib id',name,'current',v(cur),'compat',v(comp))
+          print('Riot asks', None if req is None else (v(req[0]),v(req[1])))
+          p=plistlib.load(open('Payload/Riot.app/Info.plist','rb'))
+          ok = name=='@rpath/OldBeeperLoginFix.dylib' and comp>=0x10000 and req is not None and comp>=req[1] and cur>=req[0] \
+               and p['CFBundleIdentifier']=='com.beeper.chat.ios' and p['CFBundleShortVersionString']=='2.4.2' and str(p['CFBundleVersion'])=='9331'
+          print('VERIFY', 'OK' if ok else 'FAIL')
+          sys.exit(0 if ok else 1)
+          PY
+
+      - name: Upload outputs to private grok-export release
+        env:
+          GH_TOKEN: ${{ secrets.BEEPER_SOURCE_TOKEN }}
+        run: |
+          set -euo pipefail
+          if ! gh release view "$OUT_TAG" -R "$SOURCE_REPO" >/dev/null 2>&1; then
+            gh release create "$OUT_TAG" -R "$SOURCE_REPO" --draft --target master --title "Old Beeper 2.4.2 login fix v3 build" --notes "Patched old Beeper 2.4.2 (build 9331) for sign-in testing. Entitlements preserved on Riot, encrypted extensions removed. Unsigned/decrypted; sign with Assign."
+          fi
+          gh release upload "$OUT_TAG" -R "$SOURCE_REPO" "/tmp/out/$IPA_NAME" /tmp/out/OldBeeperLoginFix.dylib --clobber
+          gh release view "$OUT_TAG" -R "$SOURCE_REPO" --json assets --jq '.assets[] | "\(.name) \(.size)"'
