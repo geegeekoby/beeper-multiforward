@@ -69,7 +69,7 @@ jobs:
           python3 /tmp/in/add_dylib.py Payload/Riot.app/Riot @rpath/OldBeeperLoginFix.dylib
           ldid -S/tmp/riot-ents.xml Payload/Riot.app/Riot
           ldid -e Payload/Riot.app/Riot > /tmp/riot-ents-after.xml
-          diff /tmp/riot-ents.xml /tmp/riot-ents-after.xml
+          python3 -c "import plistlib;a=plistlib.load(open('/tmp/riot-ents.xml','rb'));b=plistlib.load(open('/tmp/riot-ents-after.xml','rb'));assert a==b,(a,b);print('entitlements preserved',len(b))"
           # RiotNSE and RiotShareExtension are still FairPlay-encrypted (cryptid=1) and cannot run
           rm -rf Payload/Riot.app/PlugIns/RiotNSE.appex Payload/Riot.app/PlugIns/RiotShareExtension.appex
           rmdir Payload/Riot.app/PlugIns 2>/dev/null || true
