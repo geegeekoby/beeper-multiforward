@@ -1,4 +1,4 @@
-name: Beeper MultiForward v0.1.14 build
+name: Beeper MultiForward v0.1.15 build
 
 # This public repo holds only this workflow. The Beeper tweak source and the
 # decrypted Beeper.ipa stay in the private geegeekoby/grok-export repo.
@@ -85,17 +85,27 @@ jobs:
           ./make_ipa.sh /tmp/Beeper.ipa
           ls -lh out-ipa
 
+      - name: Name patched IPA with the tweak version
+        working-directory: src
+        run: |
+          set -euo pipefail
+          VER=$(sed -n 's/^Version:[[:space:]]*//p' tweak/control | tr -d '')
+          [ -n "$VER" ] || { echo "::error::no Version in tweak/control"; exit 1; }
+          echo "VER=$VER" >> "$GITHUB_ENV"
+          mv out-ipa/Beeper_4.5.6_40198_MultiForward_noext.ipa "out-ipa/Beeper_4.5.6_40198_MultiForward_${VER}_noext.ipa"
+          ls -lh out-ipa
+
       - name: Upload outputs to private grok-export release
         env:
           GH_TOKEN: ${{ secrets.BEEPER_SOURCE_TOKEN }}
         run: |
           set -euo pipefail
-          TAG=beeper-multiforward-0.1.14-build
+          TAG=beeper-multiforward-0.1.15-build
           if ! gh release view "$TAG" -R "$SOURCE_REPO" >/dev/null 2>&1; then
-            gh release create "$TAG" -R "$SOURCE_REPO" --draft --title "BeeperMultiForward v0.1.14 build" --notes "Built by geegeekoby/beeper-multiforward Actions. Private outputs."
+            gh release create "$TAG" -R "$SOURCE_REPO" --draft --title "BeeperMultiForward v0.1.15 build" --notes "Built by geegeekoby/beeper-multiforward Actions. Private outputs."
           fi
           shopt -s nullglob
-          files=(src/tweak/packages/com.3xotik.beepermultiforward_0.1.14_iphoneos-arm64.deb src/out-ipa/Beeper_4.5.6_40198_MultiForward_noext.ipa)
+          files=(src/tweak/packages/com.3xotik.beepermultiforward_${VER}_iphoneos-arm64.deb src/out-ipa/Beeper_4.5.6_40198_MultiForward_${VER}_noext.ipa)
           for f in "${files[@]}"; do [ -f "$f" ] || { echo "::error::missing $f"; exit 1; }; done
           if [ ${#files[@]} -eq 0 ]; then echo "::error::no build outputs"; exit 1; fi
           gh release upload "$TAG" -R "$SOURCE_REPO" "${files[@]}" --clobber
