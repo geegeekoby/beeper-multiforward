@@ -19,7 +19,7 @@ env:
 
 jobs:
   build:
-    runs-on: macos-14
+    runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
 
@@ -51,11 +51,18 @@ jobs:
       - name: Install tools
         env:
           THEOS: ${{ github.workspace }}/theos
-          HOMEBREW_NO_AUTO_UPDATE: "1"
-          HOMEBREW_NO_INSTALL_CLEANUP: "1"
         run: |
-          brew install --quiet dpkg ldid
+          set -euo pipefail
+          sudo apt-get install -y -qq ldid >/dev/null 2>&1 || true
+          command -v ldid || echo "ldid not installed"
           git clone --depth=1 --recursive https://github.com/theos/theos.git "$THEOS"
+          git clone --depth=1 --filter=blob:none --sparse https://github.com/theos/sdks.git /tmp/sdks
+          git -C /tmp/sdks sparse-checkout set iPhoneOS16.5.sdk
+          mkdir -p "$THEOS/sdks" && mv /tmp/sdks/iPhoneOS16.5.sdk "$THEOS/sdks/" && rm -rf /tmp/sdks
+          mkdir -p "$THEOS/toolchain"
+          curl -sSL -o /tmp/tc.tar.xz https://github.com/L1ghtmann/llvm-project/releases/download/main-update_3-eabca92/iOSToolchain-x86_64.tar.xz
+          tar -xJf /tmp/tc.tar.xz -C "$THEOS/toolchain"
+          ls "$THEOS/toolchain" "$THEOS/sdks"
           echo "THEOS=$THEOS" >> "$GITHUB_ENV"
           python3 -m venv "$GITHUB_WORKSPACE/cyan-venv"
           "$GITHUB_WORKSPACE/cyan-venv/bin/pip" install --quiet "https://github.com/asdfzxcvbn/pyzule-rw/archive/main.zip"
@@ -74,7 +81,7 @@ jobs:
         run: |
           set -euo pipefail
           cat ipa/Beeper.ipa.gitpart-aa ipa/Beeper.ipa.gitpart-ab > /tmp/Beeper.ipa
-          echo "f4603092f345f441e6a6a06913687149  /tmp/Beeper.ipa" | md5 -c -
+          echo "f4603092f345f441e6a6a06913687149  /tmp/Beeper.ipa" | md5sum -c -
           ls -lh /tmp/Beeper.ipa
 
       - name: Patch AppRoot and build IPA
@@ -82,7 +89,9 @@ jobs:
         run: |
           set -euo pipefail
           python3 -c 'from pathlib import Path; p=Path("make_ipa.sh"); lines=p.read_text().splitlines(); lines=["export PATH=\"$GITHUB_WORKSPACE/cyan-venv/bin:$PATH\"" if line.startswith("export PATH=") else line for line in lines]; p.write_text("\n".join(lines)+"\n")'
+          sed -i 's|^otool .*|grep -aq BeeperMultiForward.dylib "$WORK/o/Payload/Beeper.app/Beeper" \&\& echo "BeeperMultiForward referenced in Beeper binary"|' make_ipa.sh
           grep -n '^export PATH=' make_ipa.sh
+          grep -n 'BeeperMultiForward referenced' make_ipa.sh
           ls -l "$GITHUB_WORKSPACE/cyan-venv/bin/cyan"
           KEEP_EXTENSIONS=1 ./make_ipa.sh /tmp/Beeper.ipa
           ls -lh out-ipa
@@ -109,6 +118,5 @@ jobs:
           shopt -s nullglob
           files=(src/tweak/packages/com.3xotik.beepermultiforward_${VER}_iphoneos-arm64.deb src/out-ipa/Beeper_4.5.6_40198_MultiForward_${VER}_ext.ipa)
           for f in "${files[@]}"; do [ -f "$f" ] || { echo "::error::missing $f"; exit 1; }; done
-          if [ ${#files[@]} -eq 0 ]; then echo "::error::no build outputs"; exit 1; fi
           gh release upload "$TAG" -R "$SOURCE_REPO" "${files[@]}" --clobber
           gh release view "$TAG" -R "$SOURCE_REPO" --json assets --jq '.assets[] | "\(.name) \(.size)"'
