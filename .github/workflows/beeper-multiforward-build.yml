@@ -19,7 +19,7 @@ env:
 
 jobs:
   build:
-    runs-on: macos-15-intel
+    runs-on: macos-14
     steps:
       - uses: actions/checkout@v4
 
@@ -51,8 +51,10 @@ jobs:
       - name: Install tools
         env:
           THEOS: ${{ github.workspace }}/theos
+          HOMEBREW_NO_AUTO_UPDATE: "1"
+          HOMEBREW_NO_INSTALL_CLEANUP: "1"
         run: |
-          brew install dpkg ldid
+          brew install --quiet dpkg ldid
           git clone --depth=1 --recursive https://github.com/theos/theos.git "$THEOS"
           echo "THEOS=$THEOS" >> "$GITHUB_ENV"
           python3 -m venv "$GITHUB_WORKSPACE/cyan-venv"
@@ -82,7 +84,6 @@ jobs:
           python3 -c 'from pathlib import Path; p=Path("make_ipa.sh"); lines=p.read_text().splitlines(); lines=["export PATH=\"$GITHUB_WORKSPACE/cyan-venv/bin:$PATH\"" if line.startswith("export PATH=") else line for line in lines]; p.write_text("\n".join(lines)+"\n")'
           grep -n '^export PATH=' make_ipa.sh
           ls -l "$GITHUB_WORKSPACE/cyan-venv/bin/cyan"
-          ./make_ipa.sh /tmp/Beeper.ipa
           KEEP_EXTENSIONS=1 ./make_ipa.sh /tmp/Beeper.ipa
           ls -lh out-ipa
 
@@ -93,7 +94,6 @@ jobs:
           VER=$(awk '/^Version:/ {print $2}' tweak/control | tr -d '\r')
           [ -n "$VER" ] || { echo "::error::no Version in tweak/control"; exit 1; }
           echo "VER=$VER" >> "$GITHUB_ENV"
-          mv out-ipa/Beeper_4.5.6_40198_MultiForward_noext.ipa "out-ipa/Beeper_4.5.6_40198_MultiForward_${VER}_noext.ipa"
           mv out-ipa/Beeper_4.5.6_40198_MultiForward_ext.ipa "out-ipa/Beeper_4.5.6_40198_MultiForward_${VER}_ext.ipa"
           ls -lh out-ipa
 
@@ -107,7 +107,7 @@ jobs:
             gh release create "$TAG" -R "$SOURCE_REPO" --draft --title "BeeperMultiForward v0.1.16 build" --notes "Built by geegeekoby/beeper-multiforward Actions. Private outputs."
           fi
           shopt -s nullglob
-          files=(src/tweak/packages/com.3xotik.beepermultiforward_${VER}_iphoneos-arm64.deb src/out-ipa/Beeper_4.5.6_40198_MultiForward_${VER}_noext.ipa src/out-ipa/Beeper_4.5.6_40198_MultiForward_${VER}_ext.ipa)
+          files=(src/tweak/packages/com.3xotik.beepermultiforward_${VER}_iphoneos-arm64.deb src/out-ipa/Beeper_4.5.6_40198_MultiForward_${VER}_ext.ipa)
           for f in "${files[@]}"; do [ -f "$f" ] || { echo "::error::missing $f"; exit 1; }; done
           if [ ${#files[@]} -eq 0 ]; then echo "::error::no build outputs"; exit 1; fi
           gh release upload "$TAG" -R "$SOURCE_REPO" "${files[@]}" --clobber
