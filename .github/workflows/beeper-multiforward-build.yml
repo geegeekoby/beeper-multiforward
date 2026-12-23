@@ -1,4 +1,4 @@
-name: Beeper MultiForward v0.1.20 build
+name: Beeper MultiForward v0.1.21 build
 
 # This public repo holds only this workflow. The Beeper tweak source and the
 # decrypted Beeper.ipa stay in the private geegeekoby/grok-export repo.
@@ -113,9 +113,9 @@ jobs:
           GH_TOKEN: ${{ secrets.BEEPER_SOURCE_TOKEN }}
         run: |
           set -euo pipefail
-          TAG=beeper-multiforward-0.1.20-build
+          TAG=beeper-multiforward-0.1.21-build
           if ! gh release view "$TAG" -R "$SOURCE_REPO" >/dev/null 2>&1; then
-            gh release create "$TAG" -R "$SOURCE_REPO" --draft --title "BeeperMultiForward v0.1.20 build" --notes "Built by geegeekoby/beeper-multiforward Actions. Private outputs."
+            gh release create "$TAG" -R "$SOURCE_REPO" --draft --title "BeeperMultiForward v0.1.21 build" --notes "Built by geegeekoby/beeper-multiforward Actions. Private outputs."
           fi
           shopt -s nullglob
           files=(src/tweak/packages/com.3xotik.beepermultiforward_${VER}_iphoneos-arm64.deb src/out-ipa/Beeper_4.5.6_40198_MultiForward_${VER}_ext.ipa)
