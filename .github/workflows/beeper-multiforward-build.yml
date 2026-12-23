@@ -63,6 +63,8 @@ jobs:
           curl -sSL -o /tmp/tc.tar.xz https://github.com/L1ghtmann/llvm-project/releases/download/main-update_3-eabca92/iOSToolchain-x86_64.tar.xz
           tar -xJf /tmp/tc.tar.xz -C "$THEOS/toolchain"
           ls "$THEOS/toolchain" "$THEOS/sdks"
+          cp "$THEOS/toolchain/linux/iphone/include/x86_64-unknown-linux-gnu/c++/v1/__config_site" "$THEOS/toolchain/linux/iphone/include/c++/v1/"
+          export PATH="$THEOS/toolchain/linux/iphone/bin:$PATH"
           echo "THEOS=$THEOS" >> "$GITHUB_ENV"
           python3 -m venv "$GITHUB_WORKSPACE/cyan-venv"
           "$GITHUB_WORKSPACE/cyan-venv/bin/pip" install --quiet "https://github.com/asdfzxcvbn/pyzule-rw/archive/main.zip"
