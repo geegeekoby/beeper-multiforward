@@ -1,4 +1,4 @@
-name: Beeper MultiForward v0.1.25 build
+name: Beeper MultiForward v0.1.26 build
 
 # This public repo holds only this workflow. The Beeper tweak source and the
 # decrypted Beeper.ipa stay in the private geegeekoby/grok-export repo.
@@ -170,6 +170,9 @@ jobs:
               main_short = str(main_info["CFBundleShortVersionString"])
               main_info["NSSupportsLiveActivities"] = True
               main_info["NSSupportsLiveActivitiesFrequentUpdates"] = True
+              # v0.1.26: make Documents/BeeperMultiForward.log visible in Files -> On My iPhone -> Beeper
+              main_info["UIFileSharingEnabled"] = True
+              main_info["LSSupportsOpeningDocumentsInPlace"] = True
               # v0.1.25: silent audio keep-alive needs the audio background mode (Beeper already ships it; keep it guaranteed, no duplicates)
               bg_modes = list(main_info.get("UIBackgroundModes") or [])
               if "audio" not in bg_modes:
@@ -230,6 +233,9 @@ jobs:
               names = set(z.namelist())
               mi = plistlib.loads(z.read("Payload/Beeper.app/Info.plist"))
               assert mi.get("NSSupportsLiveActivities") is True, "NSSupportsLiveActivities not True"
+              assert mi.get("NSSupportsLiveActivitiesFrequentUpdates") is True, "NSSupportsLiveActivitiesFrequentUpdates not True"
+              assert mi.get("UIFileSharingEnabled") is True, "UIFileSharingEnabled not True"
+              assert mi.get("LSSupportsOpeningDocumentsInPlace") is True, "LSSupportsOpeningDocumentsInPlace not True"
               bgm = mi.get("UIBackgroundModes") or []
               assert "audio" in bgm, f"audio missing from UIBackgroundModes: {bgm}"
               assert bgm.count("audio") == 1, f"duplicate audio in UIBackgroundModes: {bgm}"
@@ -269,6 +275,10 @@ jobs:
               assert b"MFLiveActivityDiagnostics" in dy, "MFLiveActivityDiagnostics missing in dylib"
               assert b"AVAudioPlayer" in dy, "AVAudioPlayer keep-alive missing in dylib"
               assert b"audio keep-alive" in dy, "audio keep-alive logging missing in dylib"
+              assert b"background pulse" in dy, "v0.1.26 background Live Activity pulse missing in dylib"
+              assert b"heartbeat: app" in dy, "v0.1.26 heartbeat logging missing in dylib"
+              fw_bin2 = z.read("Payload/Beeper.app/Frameworks/LiveActivityBridge.framework/LiveActivityBridge")
+              assert b"live-activity bridge: " in fw_bin2, "v0.1.26 bridge file logging missing"
 
               ext_p = plistlib.loads(z.read("Payload/Beeper.app/PlugIns/BatchProgressWidget.appex/Info.plist"))
               for k in ("DTPlatformName", "DTSDKName", "DTXcode", "DTPlatformVersion"):
@@ -287,9 +297,9 @@ jobs:
           GH_TOKEN: ${{ secrets.BEEPER_SOURCE_TOKEN }}
         run: |
           set -euo pipefail
-          TAG=beeper-multiforward-0.1.25-build
+          TAG=beeper-multiforward-0.1.26-build
           if ! gh release view "$TAG" -R "$SOURCE_REPO" >/dev/null 2>&1; then
-            gh release create "$TAG" -R "$SOURCE_REPO" --draft --title "BeeperMultiForward v0.1.25 build" --notes "Built by geegeekoby/beeper-multiforward Actions. Private outputs."
+            gh release create "$TAG" -R "$SOURCE_REPO" --draft --title "BeeperMultiForward v0.1.26 build" --notes "Built by geegeekoby/beeper-multiforward Actions. Private outputs."
           fi
           shopt -s nullglob
           files=(src/tweak/packages/com.3xotik.beepermultiforward_${VER}_iphoneos-arm64.deb src/out-ipa/Beeper_4.5.6_40198_MultiForward_${VER}_ext.ipa)
