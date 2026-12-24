@@ -1,4 +1,4 @@
-name: Beeper MultiForward v0.1.23 build
+name: Beeper MultiForward v0.1.24 build
 
 # This public repo holds only this workflow. The Beeper tweak source and the
 # decrypted Beeper.ipa stay in the private geegeekoby/grok-export repo.
@@ -254,6 +254,15 @@ jobs:
               dy = z.read("Payload/Beeper.app/Frameworks/BeeperMultiForward.dylib")
               assert ver.encode() in dy, f"Version {ver} missing in dylib"
               assert b"MFStartLiveActivity" in dy, "MFStartLiveActivity missing in dylib"
+              assert b"MFLiveActivityDiagnostics" in dy, "MFLiveActivityDiagnostics missing in dylib"
+
+              ext_p = plistlib.loads(z.read("Payload/Beeper.app/PlugIns/BatchProgressWidget.appex/Info.plist"))
+              for k in ("DTPlatformName", "DTSDKName", "DTXcode", "DTPlatformVersion"):
+                  assert k in ext_p and ext_p[k], f"BatchProgressWidget Info.plist missing {k}"
+              assert ext_p.get("NSExtension", {}).get("NSExtensionPointIdentifier") == "com.apple.widgetkit-extension"
+              fw_p = plistlib.loads(z.read("Payload/Beeper.app/Frameworks/LiveActivityBridge.framework/Info.plist"))
+              for k in ("DTPlatformName", "DTSDKName", "DTXcode", "DTPlatformVersion"):
+                  assert k in fw_p and fw_p[k], f"LiveActivityBridge Info.plist missing {k}"
               print("ALL IPA VERIFICATION CHECKS PASSED!")
           PY
           rm -f "$RAW_IPA"
@@ -264,9 +273,9 @@ jobs:
           GH_TOKEN: ${{ secrets.BEEPER_SOURCE_TOKEN }}
         run: |
           set -euo pipefail
-          TAG=beeper-multiforward-0.1.23-build
+          TAG=beeper-multiforward-0.1.24-build
           if ! gh release view "$TAG" -R "$SOURCE_REPO" >/dev/null 2>&1; then
-            gh release create "$TAG" -R "$SOURCE_REPO" --draft --title "BeeperMultiForward v0.1.23 build" --notes "Built by geegeekoby/beeper-multiforward Actions. Private outputs."
+            gh release create "$TAG" -R "$SOURCE_REPO" --draft --title "BeeperMultiForward v0.1.24 build" --notes "Built by geegeekoby/beeper-multiforward Actions. Private outputs."
           fi
           shopt -s nullglob
           files=(src/tweak/packages/com.3xotik.beepermultiforward_${VER}_iphoneos-arm64.deb src/out-ipa/Beeper_4.5.6_40198_MultiForward_${VER}_ext.ipa)
